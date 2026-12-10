@@ -3,6 +3,10 @@
 > 面向长视频内容理解的 Video Agent：将视频解析为带时间戳证据的结构化知识，并支持继续追问。
 
 <p align="center">
+  <a href="README.en.md">English</a> | <a href="README.md">简体中文</a>
+</p>
+
+<p align="center">
   <a href="server/pom.xml"><img src="https://img.shields.io/badge/Java-21-ED8B00?style=flat-square" alt="Java 21"></a>
   <a href="server/pom.xml"><img src="https://img.shields.io/badge/Spring_Boot-3.5.9-6DB33F?style=flat-square" alt="Spring Boot 3.5.9"></a>
   <a href="client/package.json"><img src="https://img.shields.io/badge/Vue-3-42B883?style=flat-square&amp;logo=vue.js&amp;logoColor=ffffff" alt="Vue 3"></a>
