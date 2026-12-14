@@ -180,6 +180,7 @@ Edit `.env` and configure at least the following:
 | `REDIS_PASSWORD` / `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` / `QDRANT_API_KEY` | Replace the sample values |
 | `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | Point to any OpenAI-compatible endpoint; the default model is `deepseek-ai/DeepSeek-V4-Flash` |
 | `LLM_TIMEOUT_SECONDS` | Defaults to `300`; restart the backend after changing it |
+| `YTDLP_COOKIES` / `YTDLP_COOKIES_FROM_BROWSER` | Optional: cookie file or browser name for online video sites that require a login session, such as Bilibili (mutually exclusive) |
 | `VITE_DEV_PROXY_TARGET` / `VITE_API_BASE_URL` | Dev proxy target and API address for split frontend/backend deployments |
 
 The legacy variable names `SILICONFLOW_API_KEY` and `SILICONFLOW_BASE_URL` remain compatible. Secrets live only in the local `.env`; do not commit them.
@@ -260,6 +261,10 @@ VidFlow/
 ├── docker-compose.yml   # Middleware orchestration
 └── .env.example         # Local configuration template
 ```
+
+## Acknowledgements
+
+- [DOVideo-AI](https://github.com/Xiaoc7r/DOVideo-AI): an independent project whose early design and implementation were used as a reference and adapted for VidFlow.
 
 ## License
 

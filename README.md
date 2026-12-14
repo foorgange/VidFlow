@@ -180,6 +180,7 @@ cp .env.example .env
 | `REDIS_PASSWORD` / `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` / `QDRANT_API_KEY` | 替换示例值 |
 | `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | 指向任意 OpenAI 兼容端点；默认模型为 `deepseek-ai/DeepSeek-V4-Flash` |
 | `LLM_TIMEOUT_SECONDS` | 默认 `300`，修改后需重启后端 |
+| `YTDLP_COOKIES` / `YTDLP_COOKIES_FROM_BROWSER` | 可选：解析 B 站等需要登录态的在线视频时提供 cookie 文件或浏览器名，二者互斥 |
 | `VITE_DEV_PROXY_TARGET` / `VITE_API_BASE_URL` | 开发代理目标与前后端分离部署时的 API 地址 |
 
 旧变量名 `SILICONFLOW_API_KEY` 与 `SILICONFLOW_BASE_URL` 仍兼容。密钥只保存在本地 `.env`，不要提交到仓库。
@@ -260,6 +261,10 @@ VidFlow/
 ├── docker-compose.yml   # 中间件编排
 └── .env.example         # 本地配置模板
 ```
+
+## 致谢
+
+- [DOVideo-AI](https://github.com/Xiaoc7r/DOVideo-AI)：本项目为独立仓库，部分早期设计与实现参考并改编自该项目。
 
 ## 许可证
 
