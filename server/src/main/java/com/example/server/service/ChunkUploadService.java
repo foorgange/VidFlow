@@ -92,28 +92,48 @@ public class ChunkUploadService {
         if (chunk.getSize() > MAX_CHUNK_BYTES) {
             throw new IllegalArgumentException("chunk size cannot exceed 5MB");
         }
+        validateUploadId(uploadId);
+        if (completedUpload(uploadId, userId) != null) return;
 
-        Map<Object, Object> metadata = requireUpload(uploadId, userId);
-        int expectedChunks = Integer.parseInt(String.valueOf(metadata.get("totalChunks")));
-        if (totalChunks != expectedChunks || chunkIndex < 0 || chunkIndex >= expectedChunks) {
-            throw new IllegalArgumentException("invalid chunk index or totalChunks");
-        }
+        // 上传与合并共用读写锁：多个分片可以并行上传，但合并会独占等待在途分片结束。
+        // 这样客户端在收到失败/超时后重试分片，不会与合并、清理交错写坏分片对象。
+        RLock uploadLock = redissonClient.getReadWriteLock("lock:upload:state:" + uploadId).readLock();
+        boolean acquired = false;
+        try {
+            acquired = uploadLock.tryLock(30, TimeUnit.SECONDS);
+            if (!acquired) {
+                throw new BusinessException(ErrorCode.CONFLICT, "该上传任务正在合并中，请稍后重试");
+            }
+            // 等待共享锁期间可能已经完成合并；已完成的上传不再写入临时分片对象。
+            if (completedUpload(uploadId, userId) != null) return;
 
-        try (InputStream inputStream = chunk.getInputStream()) {
-            minioUtils.uploadObject(
-                    chunkObjectName(uploadId, chunkIndex),
-                    inputStream,
-                    chunk.getSize(),
-                    "application/octet-stream");
+            Map<Object, Object> metadata = requireUpload(uploadId, userId);
+            int expectedChunks = Integer.parseInt(String.valueOf(metadata.get("totalChunks")));
+            if (totalChunks != expectedChunks || chunkIndex < 0 || chunkIndex >= expectedChunks) {
+                throw new IllegalArgumentException("invalid chunk index or totalChunks");
+            }
+
+            try (InputStream inputStream = chunk.getInputStream()) {
+                minioUtils.uploadObject(
+                        chunkObjectName(uploadId, chunkIndex),
+                        inputStream,
+                        chunk.getSize(),
+                        "application/octet-stream");
+            }
+            redisTemplate.opsForSet().add(partsKey(uploadId), String.valueOf(chunkIndex));
+            redisTemplate.expire(uploadKey(uploadId), 1, TimeUnit.DAYS);
+            redisTemplate.expire(partsKey(uploadId), 1, TimeUnit.DAYS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw e;
+        } finally {
+            if (acquired && uploadLock.isHeldByCurrentThread()) uploadLock.unlock();
         }
-        redisTemplate.opsForSet().add(partsKey(uploadId), String.valueOf(chunkIndex));
-        redisTemplate.expire(uploadKey(uploadId), 1, TimeUnit.DAYS);
-        redisTemplate.expire(partsKey(uploadId), 1, TimeUnit.DAYS);
     }
 
     public MediaFile complete(String uploadId, Long userId) throws Exception {
         validateUploadId(uploadId);
-        RLock mergeLock = redissonClient.getLock("lock:upload:merge:" + uploadId);
+        RLock mergeLock = redissonClient.getReadWriteLock("lock:upload:state:" + uploadId).writeLock();
         // 这两种情况是客户端可重试的“状态冲突”，不是服务端故障：用 BusinessException 标成 409，
         // 避免和本类中真正的内部错误（如 md5Digest 的 IllegalStateException）混在一起被兜底成 500。
         if (!mergeLock.tryLock()) {

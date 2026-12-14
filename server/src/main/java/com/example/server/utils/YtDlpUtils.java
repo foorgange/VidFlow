@@ -14,25 +14,36 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /** yt-dlp 封装：下载在线视频到本地临时文件（仅公网 http(s) 链接）。被 MediaIngestService 使用。 */
 @Component
 public class YtDlpUtils {
 
     private static final Logger log = LoggerFactory.getLogger(YtDlpUtils.class);
+    /** yt-dlp 的进度行，形如 {@code [download] 58.1% of 11.17MiB at 164KiB/s ETA 00:29}。 */
+    private static final Pattern DOWNLOAD_PROGRESS = Pattern.compile("^\\[download]\\s+[\\d.]+% of ");
 
     private final String ytDlpPath;
     private final String ffmpegDir;
+    private final String cookiesFile;
+    private final String cookiesFromBrowser;
 
     public YtDlpUtils(@Value("${tool.ytdlp.path}") String ytDlpPath,
-                      @Value("${tool.ffmpeg.dir}") String ffmpegDir) {
+                      @Value("${tool.ffmpeg.dir}") String ffmpegDir,
+                      @Value("${tool.ytdlp.cookies:}") String cookiesFile,
+                      @Value("${tool.ytdlp.cookies-from-browser:}") String cookiesFromBrowser) {
         this.ytDlpPath = ytDlpPath;
         this.ffmpegDir = ffmpegDir;
+        this.cookiesFile = cookiesFile;
+        this.cookiesFromBrowser = cookiesFromBrowser;
     }
 
     public File downloadVideo(String url) throws Exception {
         validatePublicHttpUrl(url);
-        Path outputPath = Path.of(System.getProperty("java.io.tmpdir"), UUID.randomUUID() + ".mp4");
+        Path directory = Files.createTempDirectory("VidFlow-download-");
+        Path outputPath = directory.resolve("source.mp4");
         Path logPath = Files.createTempFile("yt-dlp-", ".log");
         List<String> command = new ArrayList<>();
         command.add(ytDlpPath);
@@ -40,14 +51,24 @@ public class YtDlpUtils {
         command.add("--socket-timeout");
         command.add("30");
         command.add("--retries");
-        command.add("3");
+        command.add("10");
+        // 分段下载（HLS/DASH）的失败模式是单分片反复断连，与整文件重试不是一回事。
+        command.add("--fragment-retries");
+        command.add("10");
         command.add("--max-filesize");
         command.add("2048M");
         // Prefer the broadly supported H.264/AVC + AAC combination for imported
         // videos. Merely changing an AV1 file's container to MP4 does not make it
         // playable in Safari on every macOS and hardware combination.
+        // 分辨率与帧率分层降级：分析只用关键帧和音轨，4K60 对结果增益有限，却让
+        // 体积暴涨并更容易被站点限速掐断；低规格档不存在时仍回退到原下载策略。
         command.add("-f");
-        command.add("bv*[vcodec^=avc1][ext=mp4]+ba[acodec^=mp4a][ext=m4a]/b[vcodec^=avc1][ext=mp4]/bv*[vcodec^=avc1]+ba[acodec^=mp4a]");
+        command.add(
+                "bv*[vcodec^=avc1][ext=mp4][height<=1080][fps<=30]+ba[acodec^=mp4a][ext=m4a]"
+                        + "/bv*[vcodec^=avc1][ext=mp4][height<=1080]+ba[acodec^=mp4a][ext=m4a]"
+                        + "/b[vcodec^=avc1][ext=mp4][height<=1080]"
+                        + "/bv*[vcodec^=avc1][ext=mp4]+ba[acodec^=mp4a][ext=m4a]"
+                        + "/b[vcodec^=avc1][ext=mp4]");
         command.add("--merge-output-format");
         command.add("mp4");
         command.add("--recode-video");
@@ -56,6 +77,7 @@ public class YtDlpUtils {
             command.add("--ffmpeg-location");
             command.add(ffmpegDir);
         }
+        appendCookieArgs(command);
         command.add("-o");
         command.add(outputPath.toString());
         command.add(url);
@@ -72,16 +94,40 @@ public class YtDlpUtils {
             }
             if (process.exitValue() != 0 || !Files.isRegularFile(outputPath)) {
                 String logs = Files.readString(logPath);
-                throw new IllegalStateException("yt-dlp 下载失败: " + tail(logs, 2_000));
+                throw new IllegalStateException("yt-dlp 下载失败: " + recentLogs(logs));
             }
             log.info("url_video_downloaded host={} bytes={}", URI.create(url).getHost(), Files.size(outputPath));
-            return outputPath.toFile();
+            Path result = directory.resolveSibling(UUID.randomUUID() + ".mp4");
+            Files.move(outputPath, result);
+            return result.toFile();
         } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             Files.deleteIfExists(outputPath);
             throw e;
         } finally {
             Files.deleteIfExists(logPath);
             if (process != null && process.isAlive()) process.destroyForcibly();
+            try (var paths = Files.walk(directory)) {
+                for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    Files.deleteIfExists(path);
+                }
+            }
+        }
+    }
+
+    /**
+     * 部分站点（如 B 站）对缺少登录态的请求会返回 HTTP 412 风控页，需要提供真实浏览器会话 cookie。
+     * 两种来源互斥，显式 cookie 文件优先，服务端用它更可控，也不依赖运行时读取浏览器 cookie 存储的权限。
+     */
+    private void appendCookieArgs(List<String> command) {
+        if (cookiesFile != null && !cookiesFile.isBlank()) {
+            command.add("--cookies");
+            command.add(cookiesFile);
+            return;
+        }
+        if (cookiesFromBrowser != null && !cookiesFromBrowser.isBlank()) {
+            command.add("--cookies-from-browser");
+            command.add(cookiesFromBrowser);
         }
     }
 
@@ -132,6 +178,13 @@ public class YtDlpUtils {
             return (bytes[0] & 0xFE) == 0xFC;                                // fc00::/7 IPv6 唯一本地地址(ULA)
         }
         return false;
+    }
+
+    private String recentLogs(String logs) {
+        String cleaned = logs.lines()
+                .filter(line -> !DOWNLOAD_PROGRESS.matcher(line.trim()).find())
+                .collect(Collectors.joining("\n"));
+        return tail(cleaned.isBlank() ? logs : cleaned, 2_000);
     }
 
     private String tail(String value, int maxLength) {
