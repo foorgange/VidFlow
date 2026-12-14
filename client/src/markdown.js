@@ -1,5 +1,6 @@
-// markdown.js —— Markdown 安全渲染：marked 渲染 + 白名单标签/属性过滤，防止 XSS。被 App.vue 使用。
+// markdown.js —— Markdown 安全渲染：marked 渲染 + 白名单标签/属性过滤，防止 XSS。被 MarkdownContent.vue 使用。
 import { marked } from 'marked'
+import { linkTimestampTokens } from './videoTimestamps.js'
 
 const ALLOWED_TAGS = new Set([
   'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'BR', 'HR', 'BLOCKQUOTE',
@@ -13,9 +14,11 @@ export function renderMarkdown(markdown) {
   let cleanText = markdown.replace(/<think>[\s\S]*?<\/think>/gi, '')
   if (cleanText.includes('</think>')) cleanText = cleanText.split('</think>').pop()
   if (!cleanText.trim()) cleanText = markdown
-  cleanText = linkVideoTimestamps(cleanText)
 
-  const parsed = new DOMParser().parseFromString(marked.parse(cleanText), 'text/html')
+  const parsed = new DOMParser().parseFromString(
+    marked.parser(linkTimestampTokens(marked.lexer(cleanText))),
+    'text/html',
+  )
   parsed.body.querySelectorAll('*').forEach(sanitizeNode)
   const fragment = document.createDocumentFragment()
   for (const node of [...parsed.body.childNodes]) {
@@ -26,7 +29,7 @@ export function renderMarkdown(markdown) {
 
 function sanitizeNode(node) {
   if (!ALLOWED_TAGS.has(node.tagName)) {
-    node.replaceWith(document.createTextNode(node.textContent || ''))
+    node.replaceWith(node.ownerDocument.createTextNode(node.textContent || ''))
     return
   }
 
@@ -41,14 +44,4 @@ function sanitizeNode(node) {
   if (!/^(https?:|mailto:|\/|#)/i.test(href)) node.removeAttribute('href')
   node.setAttribute('rel', 'noopener noreferrer')
   if (!href.startsWith('#video-t=')) node.setAttribute('target', '_blank')
-}
-
-function linkVideoTimestamps(markdown) {
-  return markdown.replace(/\[((?:\d{1,2}:)?\d{1,2}:\d{2})\](?!\()/g, (match, timestamp) => {
-    const parts = timestamp.split(':').map(Number)
-    const seconds = parts.length === 3
-      ? parts[0] * 3600 + parts[1] * 60 + parts[2]
-      : parts[0] * 60 + parts[1]
-    return `[${timestamp}](#video-t=${seconds})`
-  })
 }
