@@ -8,17 +8,20 @@ const ALLOWED_TAGS = new Set([
 ])
 
 export function renderMarkdown(markdown) {
-  if (!markdown) return ''
+  if (!markdown) return document.createDocumentFragment()
 
   let cleanText = markdown.replace(/<think>[\s\S]*?<\/think>/gi, '')
   if (cleanText.includes('</think>')) cleanText = cleanText.split('</think>').pop()
   if (!cleanText.trim()) cleanText = markdown
   cleanText = linkVideoTimestamps(cleanText)
 
-  const template = document.createElement('template')
-  template.innerHTML = marked.parse(cleanText)
-  template.content.querySelectorAll('*').forEach(sanitizeNode)
-  return template.innerHTML
+  const parsed = new DOMParser().parseFromString(marked.parse(cleanText), 'text/html')
+  parsed.body.querySelectorAll('*').forEach(sanitizeNode)
+  const fragment = document.createDocumentFragment()
+  for (const node of [...parsed.body.childNodes]) {
+    fragment.appendChild(document.importNode(node, true))
+  }
+  return fragment
 }
 
 function sanitizeNode(node) {

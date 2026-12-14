@@ -372,7 +372,7 @@
                   </button>
                 </div>
               </div>
-              <div class="markdown-content" v-html="renderedMarkdown" @click="seekEvidence"></div>
+              <MarkdownContent :content="sidebar.content" @click="seekEvidence" />
               <details v-if="sidebar.plan?.tasks?.length || traceStages.length" class="agent-inspector">
                 <summary>分析详情</summary>
                 <div class="agent-inspector-content">
@@ -503,6 +503,7 @@ import {
   validateVideoFile
 } from './chunkUpload'
 import { DEMO_ITEM } from './demoData'
+import MarkdownContent from './MarkdownContent.vue'
 import { createTaskStreams } from './taskEvents'
 import { useAnalysisWorkspace } from './useAnalysisWorkspace'
 
@@ -918,7 +919,6 @@ const {
   goalPresets,
   analysisModes,
   traceStages,
-  renderedMarkdown,
   transcribe,
   closeSidebar,
   openAgent,

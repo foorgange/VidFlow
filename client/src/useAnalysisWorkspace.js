@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 import { apiRequest } from './api'
 import { DEMO_EVALUATION, DEMO_ITEM, DEMO_PLAN, DEMO_RESULT, DEMO_TRACE } from './demoData'
-import { renderMarkdown } from './markdown'
 
 const DEFAULT_GOAL = '理解视频核心内容，提炼关键结论，并给出带时间戳的证据和可执行建议'
 
@@ -88,7 +87,6 @@ export function useAnalysisWorkspace({
   let evidenceRequestVersion = 0
   const traceStages = computed(() => Object.entries(sidebar.value.trace?.stageDurationMs || {})
     .map(([stage, duration]) => [STAGE_LABELS[stage] || stage, formatDuration(duration)]))
-  const renderedMarkdown = computed(() => renderMarkdown(sidebar.value.content))
   const isCurrentWorkspace = (id, type, goal = null, analysisMode = null) => sidebar.value.mediaId === id
     && sidebar.value.type === type
     && (goal === null || sidebar.value.goal === goal)
@@ -679,7 +677,6 @@ export function useAnalysisWorkspace({
     goalPresets: GOAL_PRESETS,
     analysisModes: ANALYSIS_MODES,
     traceStages,
-    renderedMarkdown,
     transcribe,
     closeSidebar,
     openAgent,
