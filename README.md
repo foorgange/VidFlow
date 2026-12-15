@@ -264,7 +264,7 @@ VidFlow/
 
 ## 致谢
 
-- [DOVideo-AI](https://github.com/Xiaoc7r/DOVideo-AI)：本项目为独立仓库，部分早期设计与实现参考并改编自该项目。
+- [DOVideo-AI](https://github.com/Xiaoc7r/DOVideo-AI)：本项目早期设计与实现参考并改编自该项目。
 
 ## 许可证
 
